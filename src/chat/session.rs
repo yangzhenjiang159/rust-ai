@@ -1,11 +1,13 @@
 use crate::api::ApiClient;
 use crate::models::chat::{ChatMessage, ChatRequest};
+use crate::models::stream::StreamEvent;
 use crate::chat::history::HistoryManager;
 use crate::api::error::ApiResult;
+use tokio_stream::StreamExt;
 
 pub struct ChatSession {
     api_client: ApiClient,
-    history: HistoryManager,
+    pub(crate) history: HistoryManager,
     model: String,
     temperature: f32,
     max_tokens: u32,
@@ -42,7 +44,7 @@ impl ChatSession {
             messages: self.history.get_messages().to_vec(),
             temperature: Some(self.temperature),
             max_tokens: Some(self.max_tokens),
-            stream: None,
+            stream: Some(false),
         };
         
         // 发送请求
@@ -61,12 +63,61 @@ impl ChatSession {
         }
     }
     
+    /// 流式发送消息
+    pub async fn send_message_stream(
+        &mut self,
+        user_message: String,
+    ) -> ApiResult<impl tokio_stream::Stream<Item = Result<String, crate::api::error::ApiError>>> {
+        // 添加用户消息
+        self.history.add_message(ChatMessage::user(user_message));
+        
+        // 构建请求
+        let request = ChatRequest {
+            model: self.model.clone(),
+            messages: self.history.get_messages().to_vec(),
+            temperature: Some(self.temperature),
+            max_tokens: Some(self.max_tokens),
+            stream: Some(true),
+        };
+        
+        // 获取流式响应
+        let stream = self.api_client.chat_stream(request).await?;
+        
+        // 转换为内容流
+        let mut full_content = String::new();
+        let content_stream = stream.map(move |event_result| {
+            match event_result {
+                Ok(StreamEvent::Content(content)) => {
+                    full_content.push_str(&content);
+                    Ok(content)
+                }
+                Ok(StreamEvent::Done) => {
+                    // 将完整内容添加到历史记录
+                    // 注意：这里需要在外部处理，因为我们在闭包中
+                    Ok(String::new())
+                }
+                Ok(StreamEvent::Error(err)) => Err(crate::api::error::ApiError::ApiError(err)),
+                Err(e) => Err(e),
+            }
+        });
+        
+        Ok(content_stream)
+    }
+    
     pub fn clear_history(&mut self) {
         self.history.clear();
     }
     
     pub fn get_history(&self) -> &[ChatMessage] {
         self.history.get_messages()
+    }
+    
+    pub fn set_model(&mut self, model: String) {
+        self.model = model;
+    }
+    
+    pub fn get_model(&self) -> &str {
+        &self.model
     }
 }
 

@@ -1,0 +1,24 @@
+# Rust AI 配置文件示例
+# 复制此文件为 config.toml 或 .rust-ai.toml 并填入你的配置
+
+# API Key（必需）
+api_key = "your-api-key-here"
+
+# API Base URL（可选，默认为 OpenAI）
+base_url = "https://api.openai.com/v1"
+
+# 模型名称（可选，默认为 gpt-3.5-turbo）
+model = "gpt-3.5-turbo"
+
+# Temperature 参数（0.0-2.0，可选，默认 0.7）
+temperature = 0.7
+
+# 最大 token 数（可选，默认 1000）
+max_tokens = 1000
+
+# 最大历史记录数（可选，默认 20）
+max_history = 20
+
+# 日志级别（可选：trace, debug, info, warn, error，默认 info）
+log_level = "info"
+
